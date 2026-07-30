@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brevis Circuit Size & Cost Estimator</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --card-border: #21262d;
+    --text: #f0f6fc;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --accent-2: #a371f7;
+    --accent-glow: rgba(88, 166, 255, 0.35);
+    --input-bg: #0d1117;
+    --input-border: #30363d;
+    --safe: #3fb950;
+    --warn: #d29922;
+    --warn-bg: rgba(210, 153, 34, 0.12);
+    --danger: #f85149;
+    --danger-bg: rgba(248, 81, 73, 0.12);
+    --radius: 12px;
+    --shadow: 0 8px 24px rgba(1, 4, 9, 0.5);
+    --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --card-border: #d0d7de;
+    --text: #24292e;
+    --text-dim: #57606a;
+    --accent: #0969da;
+    --accent-2: #6639ba;
+    --accent-glow: rgba(9, 105, 218, 0.18);
+    --input-bg: #ffffff;
+    --input-border: #d0d7de;
+    --safe: #1a7f37;
+    --warn: #9a6700;
+    --warn-bg: rgba(154, 103, 0, 0.08);
+    --danger: #cf222e;
+    --danger-bg: rgba(207, 34, 46, 0.08);
+    --shadow: 0 1px 3px rgba(27, 31, 36, 0.08), 0 8px 24px rgba(140, 149, 159, 0.15);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    transition: background 0.3s ease, color 0.3s ease;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(88, 166, 255, 0.06), transparent 40%),
+      radial-gradient(circle at 85% 15%, rgba(163, 113, 247, 0.06), transparent 40%);
+    background-attachment: fixed;
+  }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 20px 60px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+
+  .logo {
+    width: 42px; height: 42px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 24px var(--accent-glow);
+    flex-shrink: 0;
+  }
+  .logo svg { width: 22px; height: 22px; }
+
+  .brand-text h1 { font-size: 19px; margin: 0; letter-spacing: -0.01em; }
+  .brand-text p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-dim); }
+
+  .theme-toggle {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 999px;
+    padding: 6px;
+    box-shadow: var(--shadow);
+  }
+
+  .toggle-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 34px; height: 34px; border-radius: 999px;
+    border: none; background: transparent;
+    color: var(--text-dim); cursor: pointer;
+    transition: all 0.25s ease;
+  }
+  .toggle-btn.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    box-shadow: 0 0 14px var(--accent-glow);
+  }
+  .toggle-btn svg { width: 17px; height: 17px; }
+
+  .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 22px;
+    box-shadow: var(--shadow);
+    transition: border-color 0.2s ease;
+  }
+
+  .card h2 {
+    font-size: 14px; margin: 0 0 18px;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-dim);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+
+  input[type="number"], select {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    color: var(--text);
+    padding: 11px 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: var(--font-mono);
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  select {
+    font-family: var(--font-sans);
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 34px;
+    cursor: pointer;
+  }
+
+  input[type="number"]:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 480px) { .field-row { grid-template-columns: 1fr; } }
+
+  .constraint-summary { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .constraint-summary .value { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+  .constraint-summary .max { font-size: 12px; color: var(--text-dim); font-family: var(--font-mono); }
+
+  .progress-track {
+    width: 100%; height: 14px;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: 999px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .progress-fill {
+    height: 100%; width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 12px var(--accent-glow);
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background 0.4s ease, box-shadow 0.4s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .progress-fill::after {
+    content: "";
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+    animation: shimmer 2.2s infinite;
+  }
+  @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+  .progress-fill.warn { background: linear-gradient(90deg, var(--warn), #f0b429); box-shadow: 0 0 12px rgba(210,153,34,0.4); }
+  .progress-fill.danger { background: linear-gradient(90deg, var(--danger), #ff7b72); box-shadow: 0 0 14px rgba(248,81,73,0.5); animation: pulse-danger 1s infinite; }
+  @keyframes pulse-danger { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+  .pct-label { text-align: right; font-size: 12px; color: var(--text-dim); margin-top: 6px; font-family: var(--font-mono); }
+
+  .alert {
+    display: none; align-items: flex-start; gap: 10px;
+    padding: 13px 14px; border-radius: 10px;
+    font-size: 13px; font-weight: 600; margin-top: 16px; line-height: 1.4;
+  }
+  .alert.show { display: flex; animation: slide-in 0.3s ease; }
+  @keyframes slide-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+
+  .alert-warn { background: var(--warn-bg); border: 1px solid rgba(210, 153, 34, 0.4); color: var(--warn); }
+  .alert-danger {
+    background: var(--danger-bg);
+    border: 1px solid rgba(248, 81, 73, 0.4);
+    color: var(--danger);
+  }
+  .alert-danger.show { animation: slide-in 0.3s ease, flash-border 1s infinite; }
+  @keyframes flash-border { 0%, 100% { border-color: rgba(248, 81, 73, 0.4); } 50% { border-color: rgba(248, 81, 73, 0.9); } }
+
+  .alert svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; }
+
+  .breakdown { list-style: none; margin: 0 0 18px; padding: 0; }
+  .breakdown li {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid var(--card-border); font-size: 13.5px;
+  }
+  .breakdown li:last-child { border-bottom: none; }
+  .breakdown .label { color: var(--text-dim); }
+  .breakdown .val { font-family: var(--font-mono); font-weight: 600; }
+
+  .cost-highlight {
+    background: linear-gradient(135deg, var(--accent-glow), transparent);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 18px;
+    text-align: center;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .cost-highlight .amount {
+    font-size: 30px; font-weight: 800; font-family: var(--font-mono);
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .cost-highlight .label { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .status-pill.safe { background: rgba(63, 185, 80, 0.14); color: var(--safe); }
+  .status-pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .status-pill.danger { background: var(--danger-bg); color: var(--danger); }
+  .status-pill .dot2 { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  footer { text-align: center; margin-top: 32px; font-size: 12px; color: var(--text-dim); }
+
+  .full-span { grid-column: 1 / -1; }
+  .cost-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+  @media (max-width: 640px) { .cost-grid { grid-template-columns: 1fr; } }
+
+  /* Live market data bar */
+  .livebar-card { margin-bottom: 20px; padding: 16px 20px; }
+  .livebar { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .live-item { display: flex; flex-direction: column; gap: 4px; min-width: 108px; }
+  .live-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px; }
+  .live-value { font-family: var(--font-mono); font-size: 15px; font-weight: 700; }
+  .live-sep { width: 1px; align-self: stretch; background: var(--card-border); }
+  .live-meta { min-width: 90px; }
+
+  .live-badge {
+    font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .live-badge.live { background: rgba(63, 185, 80, 0.16); color: var(--safe); }
+  .live-badge.live::before { content: "● "; }
+  .live-badge.fallback { background: var(--warn-bg); color: var(--warn); }
+  .live-badge.loading { background: rgba(139, 148, 158, 0.16); color: var(--text-dim); }
+  .live-badge.error { background: var(--danger-bg); color: var(--danger); }
+
+  .refresh-btn {
+    margin-left: auto;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    color: var(--text);
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    white-space: nowrap;
+  }
+  .refresh-btn:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+  .refresh-btn svg { width: 14px; height: 14px; }
+  .refresh-btn.syncing svg { animation: spin 0.9s linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  .live-note { font-size: 11px; color: var(--text-dim); margin-top: 10px; line-height: 1.4; }
+
+  @media (max-width: 760px) {
+    .livebar { gap: 14px; }
+    .live-sep { display: none; }
+    .refresh-btn { margin-left: 0; width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 20 7 20 17 12 22 4 17 4 7"></polygon>
+          <line x1="12" y1="22" x2="12" y2="12"></line>
+          <polyline points="20 7 12 12 4 7"></polyline>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>Brevis Circuit Size &amp; Cost Estimator</h1>
+        <p>Pre-flight your ZK query before it hits the prover</p>
+      </div>
+    </div>
+
+    <div class="theme-toggle" role="group" aria-label="Theme switcher">
+      <button class="toggle-btn active" id="darkBtn" title="Web3 Dark Mode" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      </button>
+      <button class="toggle-btn" id="lightBtn" title="Developer Light Mode" aria-label="Light mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="card livebar-card">
+    <div class="livebar">
+      <div class="live-item">
+        <span class="live-label">Gas Price <span class="live-badge loading" id="gasBadge">…</span></span>
+        <span class="live-value" id="gasLiveValue">—</span>
+      </div>
+      <div class="live-sep"></div>
+      <div class="live-item">
+        <span class="live-label">Native Price <span class="live-badge loading" id="nativeBadge">…</span></span>
+        <span class="live-value" id="nativeLiveValue">—</span>
+      </div>
+      <div class="live-sep"></div>
+      <div class="live-item">
+        <span class="live-label">BREV Price <span class="live-badge loading" id="brevBadge">…</span></span>
+        <span class="live-value" id="brevLiveValue">—</span>
+      </div>
+      <div class="live-sep"></div>
+      <div class="live-item live-meta">
+        <span class="live-label">Last Synced</span>
+        <span class="live-value" id="lastSynced" style="font-size:12.5px;">—</span>
+      </div>
+      <button type="button" class="refresh-btn" id="refreshBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <span id="refreshBtnLabel">Sync Live Data</span>
+      </button>
+    </div>
+    <div class="live-note">Gas price is read live from a public Ethereum/BNB/Arbitrum/Base RPC node (drpc.org). Native &amp; BREV token prices are pulled live from CoinGecko. If your network blocks these calls (offline use, strict firewall, CORS), the tool automatically falls back to built-in estimates — badges above show which mode is active.</div>
+  </div>
+
+  <div class="grid">
+
+    <div class="card">
+      <h2><span class="dot"></span>Query Parameters</h2>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="storageSlots">Storage Slots to Read</label>
+          <input type="number" id="storageSlots" min="0" value="5">
+        </div>
+        <div class="field">
+          <label for="receipts">Receipts / Txns to Scan</label>
+          <input type="number" id="receipts" min="0" value="10">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="complexity">Complexity Level of Custom ZK Logic</label>
+        <select id="complexity">
+          <option value="50000">Low (+50,000 constraints)</option>
+          <option value="150000" selected>Medium (+150,000 constraints)</option>
+          <option value="400000">High (+400,000 constraints)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="network">Target Blockchain Network</label>
+        <select id="network">
+          <option value="ethereum">Ethereum Mainnet</option>
+          <option value="bnb">BNB Chain</option>
+          <option value="arbitrum">Arbitrum</option>
+          <option value="base">Base</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="brevPrice">Current BREV Token Price ($)</label>
+        <input type="number" id="brevPrice" min="0" step="0.01" value="1.50">
+        <div style="font-size:11px; color:var(--text-dim); margin-top:6px;">Auto-filled from live market data on sync — edit anytime to override manually.</div>
+      </div>
+
+      <div class="alert alert-warn" id="warnAlert">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <span>Warning: Approaching Circuit Capacity.</span>
+      </div>
+      <div class="alert alert-danger" id="dangerAlert">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+        <span>Error: Circuit Size Exceeded! Proof will fail on-chain.</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>Circuit Capacity</h2>
+
+      <div class="constraint-summary">
+        <div class="value" id="constraintValue">0</div>
+        <div class="max">/ 67,108,864 max</div>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="pct-label" id="pctLabel">0.00% of 2²⁶ constraint limit</div>
+
+      <div style="margin-top:16px; display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:13px; color:var(--text-dim);">Circuit status</span>
+        <span class="status-pill safe" id="statusPill"><span class="dot2"></span>Safe</span>
+      </div>
+    </div>
+
+    <div class="card full-span">
+      <h2><span class="dot"></span>Estimated Cost Summary</h2>
+
+      <div class="cost-grid">
+        <div>
+          <ul class="breakdown">
+            <li><span class="label">Total constraints</span><span class="val" id="bdConstraints">0</span></li>
+            <li><span class="label">Estimated gas units</span><span class="val" id="bdGasUnits">0</span></li>
+            <li><span class="label">Network</span><span class="val" id="bdNetwork">Ethereum Mainnet</span></li>
+            <li><span class="label">Estimated gas fee (native)</span><span class="val" id="bdGasFee">0.000000</span></li>
+            <li><span class="label">Native token price (est.)</span><span class="val" id="bdNativePrice">$0.00</span></li>
+            <li><span class="label">Estimated USD cost</span><span class="val" id="bdUsd">$0.00</span></li>
+          </ul>
+        </div>
+        <div class="cost-highlight">
+          <div class="amount" id="brevAmount">0.00 BREV</div>
+          <div class="label">Final Estimated Cost</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>Estimates are approximate and for planning purposes only — actual on-chain costs vary with network conditions.</footer>
+</div>
+
+<script>
+(function() {
+  const MAX_CONSTRAINTS = 67108864; // 2^26
+
+  // Network config: baseline gas units for a Brevis proof verification tx,
+  // a per-constraint scaling factor, a FALLBACK native token USD price / gas price
+  // (used only if the live fetch fails), and a "network base factor" used to
+  // translate gas fee into BREV cost.
+  const NETWORKS = {
+    ethereum: { name: "Ethereum Mainnet", symbol: "ETH", baseGas: 250000, gasPerConstraint: 0.012, rpc: "https://eth.drpc.org",      coingeckoId: "ethereum",    fallbackGasPriceGwei: 25,  fallbackNativePriceUsd: 3400, baseFactor: 1.35 },
+    bnb:      { name: "BNB Chain",        symbol: "BNB", baseGas: 220000, gasPerConstraint: 0.010, rpc: "https://bsc.drpc.org",      coingeckoId: "binancecoin", fallbackGasPriceGwei: 3,   fallbackNativePriceUsd: 620,  baseFactor: 0.85 },
+    arbitrum: { name: "Arbitrum",         symbol: "ETH", baseGas: 260000, gasPerConstraint: 0.008, rpc: "https://arbitrum.drpc.org", coingeckoId: "ethereum",    fallbackGasPriceGwei: 0.1, fallbackNativePriceUsd: 3400, baseFactor: 0.55 },
+    base:     { name: "Base",             symbol: "ETH", baseGas: 240000, gasPerConstraint: 0.008, rpc: "https://base.drpc.org",    coingeckoId: "ethereum",    fallbackGasPriceGwei: 0.08,fallbackNativePriceUsd: 3400, baseFactor: 0.50 }
+  };
+
+  const BREV_COINGECKO_ID = "brevis";
+
+  // Holds whatever we've actually fetched live (per network key + BREV),
+  // separate from the static fallbacks above.
+  const liveData = {
+    gasPriceGwei: {},   // { ethereum: 18.4, bnb: 1.1, ... }
+    nativePriceUsd: {}, // { ethereum: 3412, bnb: 618, ... } (keyed by coingeckoId)
+    brevPriceUsd: null,
+    brevIsManual: false // becomes true once the user edits the BREV field by hand
+  };
+
+  const el = {
+    storageSlots: document.getElementById('storageSlots'),
+    receipts: document.getElementById('receipts'),
+    complexity: document.getElementById('complexity'),
+    network: document.getElementById('network'),
+    brevPrice: document.getElementById('brevPrice'),
+
+    constraintValue: document.getElementById('constraintValue'),
+    progressFill: document.getElementById('progressFill'),
+    pctLabel: document.getElementById('pctLabel'),
+    statusPill: document.getElementById('statusPill'),
+    warnAlert: document.getElementById('warnAlert'),
+    dangerAlert: document.getElementById('dangerAlert'),
+
+    bdConstraints: document.getElementById('bdConstraints'),
+    bdGasUnits: document.getElementById('bdGasUnits'),
+    bdNetwork: document.getElementById('bdNetwork'),
+    bdGasFee: document.getElementById('bdGasFee'),
+    bdNativePrice: document.getElementById('bdNativePrice'),
+    bdUsd: document.getElementById('bdUsd'),
+    brevAmount: document.getElementById('brevAmount'),
+
+    gasBadge: document.getElementById('gasBadge'),
+    gasLiveValue: document.getElementById('gasLiveValue'),
+    nativeBadge: document.getElementById('nativeBadge'),
+    nativeLiveValue: document.getElementById('nativeLiveValue'),
+    brevBadge: document.getElementById('brevBadge'),
+    brevLiveValue: document.getElementById('brevLiveValue'),
+    lastSynced: document.getElementById('lastSynced'),
+    refreshBtn: document.getElementById('refreshBtn'),
+    refreshBtnLabel: document.getElementById('refreshBtnLabel'),
+  };
+
+  function fmt(n, decimals) {
+    return Number(n).toLocaleString('en-US', { minimumFractionDigits: decimals || 0, maximumFractionDigits: decimals || 0 });
+  }
+
+  function calculate() {
+    const slots = Math.max(0, parseFloat(el.storageSlots.value) || 0);
+    const receipts = Math.max(0, parseFloat(el.receipts.value) || 0);
+    const complexity = parseFloat(el.complexity.value) || 0;
+    const netKey = el.network.value;
+    const brevPrice = Math.max(0.0000001, parseFloat(el.brevPrice.value) || 0);
+    const net = NETWORKS[netKey];
+
+    // Prefer live-fetched values; fall back to static assumptions if unavailable.
+    const gasPriceGwei = liveData.gasPriceGwei[netKey] != null ? liveData.gasPriceGwei[netKey] : net.fallbackGasPriceGwei;
+    const nativePriceUsd = liveData.nativePriceUsd[net.coingeckoId] != null ? liveData.nativePriceUsd[net.coingeckoId] : net.fallbackNativePriceUsd;
+
+    // --- Total constraints ---
+    const totalConstraints = (slots * 15000) + (receipts * 25000) + complexity;
+    const pct = (totalConstraints / MAX_CONSTRAINTS) * 100;
+    const clampedPct = Math.min(pct, 100);
+
+    el.constraintValue.textContent = fmt(totalConstraints);
+    el.bdConstraints.textContent = fmt(totalConstraints);
+
+    // --- Progress bar ---
+    el.progressFill.style.width = clampedPct + '%';
+    el.progressFill.classList.remove('warn', 'danger');
+    el.warnAlert.classList.remove('show');
+    el.dangerAlert.classList.remove('show');
+
+    if (pct > 100) {
+      el.progressFill.classList.add('danger');
+      el.dangerAlert.classList.add('show');
+      el.statusPill.className = 'status-pill danger';
+      el.statusPill.innerHTML = '<span class="dot2"></span>Exceeded';
+    } else if (pct > 80) {
+      el.progressFill.classList.add('warn');
+      el.warnAlert.classList.add('show');
+      el.statusPill.className = 'status-pill warn';
+      el.statusPill.innerHTML = '<span class="dot2"></span>Near limit';
+    } else {
+      el.statusPill.className = 'status-pill safe';
+      el.statusPill.innerHTML = '<span class="dot2"></span>Safe';
+    }
+
+    el.pctLabel.textContent = pct.toFixed(2) + '% of 2²⁶ constraint limit';
+
+    // --- Gas & cost estimation ---
+    // Gas units scale with a baseline verification cost plus a per-constraint marginal cost.
+    const gasUnits = net.baseGas + (totalConstraints * net.gasPerConstraint);
+    const gasPriceEth = gasPriceGwei / 1e9; // gwei -> native token units per gas unit
+    const gasFeeNative = gasUnits * gasPriceEth;
+    const usdCost = gasFeeNative * nativePriceUsd;
+
+    // Final Cost in BREV = (Estimated Gas Fee * Network Base Factor) / BREV Price
+    // Gas fee is expressed in USD terms so the BREV output is a sensible dollar-pegged amount.
+    const brevCost = (usdCost * net.baseFactor) / brevPrice;
+
+    el.bdGasUnits.textContent = fmt(gasUnits) + ' gas';
+    el.bdNetwork.textContent = net.name;
+    el.bdGasFee.textContent = gasFeeNative.toFixed(6) + ' ' + net.symbol;
+    el.bdNativePrice.textContent = '$' + fmt(nativePriceUsd, 2);
+    el.bdUsd.textContent = '$' + fmt(usdCost, 2);
+    el.brevAmount.textContent = fmt(brevCost, 2) + ' BREV';
+
+    // Reflect current effective figures in the live-data bar too
+    el.gasLiveValue.textContent = gasPriceGwei.toFixed(gasPriceGwei < 1 ? 4 : 2) + ' gwei';
+    el.nativeLiveValue.textContent = '$' + fmt(nativePriceUsd, 2) + ' ' + net.symbol;
+  }
+
+  // Theme toggle
+  const darkBtn = document.getElementById('darkBtn');
+  const lightBtn = document.getElementById('lightBtn');
+  const body = document.body;
+
+  function setTheme(theme) {
+    body.setAttribute('data-theme', theme);
+    darkBtn.classList.toggle('active', theme === 'dark');
+    lightBtn.classList.toggle('active', theme === 'light');
+    try { localStorage.setItem('brevis-estimator-theme', theme); } catch(e) {}
+  }
+
+  darkBtn.addEventListener('click', () => setTheme('dark'));
+  lightBtn.addEventListener('click', () => setTheme('light'));
+
+  let savedTheme = 'dark';
+  try { savedTheme = localStorage.getItem('brevis-estimator-theme') || 'dark'; } catch(e) {}
+  setTheme(savedTheme);
+
+  // --- Live data fetching ---
+  // Reads the current gas price straight off a public RPC node for the
+  // selected network (JSON-RPC eth_gasPrice), and pulls native / BREV
+  // token USD prices from CoinGecko's public simple-price endpoint.
+  let settingBrevProgrammatically = false;
+
+  function setBadge(elBadge, state, text) {
+    elBadge.className = 'live-badge ' + state;
+    elBadge.textContent = text;
+  }
+
+  async function fetchGasPrice(netKey) {
+    const net = NETWORKS[netKey];
+    try {
+      const res = await fetch(net.rpc, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_gasPrice', params: [], id: 1 })
+      });
+      const json = await res.json();
+      if (!json.result) throw new Error('no result');
+      const wei = parseInt(json.result, 16);
+      const gwei = wei / 1e9;
+      liveData.gasPriceGwei[netKey] = gwei;
+      return true;
+    } catch (err) {
+      delete liveData.gasPriceGwei[netKey];
+      return false;
+    }
+  }
+
+  async function fetchMarketPrices() {
+    const ids = ['ethereum', 'binancecoin', BREV_COINGECKO_ID].join(',');
+    try {
+      const res = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=' + ids + '&vs_currencies=usd');
+      const json = await res.json();
+
+      let ok = false;
+      if (json.ethereum && json.ethereum.usd) { liveData.nativePriceUsd.ethereum = json.ethereum.usd; ok = true; }
+      if (json.binancecoin && json.binancecoin.usd) { liveData.nativePriceUsd.binancecoin = json.binancecoin.usd; ok = true; }
+      if (json[BREV_COINGECKO_ID] && json[BREV_COINGECKO_ID].usd) { liveData.brevPriceUsd = json[BREV_COINGECKO_ID].usd; }
+
+      return ok;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  async function syncLiveData() {
+    el.refreshBtn.classList.add('syncing');
+    el.refreshBtnLabel.textContent = 'Syncing…';
+    setBadge(el.gasBadge, 'loading', '…');
+    setBadge(el.nativeBadge, 'loading', '…');
+    setBadge(el.brevBadge, 'loading', '…');
+
+    const netKey = el.network.value;
+    const net = NETWORKS[netKey];
+
+    const [gasOk, marketOk] = await Promise.all([
+      fetchGasPrice(netKey),
+      fetchMarketPrices()
+    ]);
+
+    // Gas badge
+    if (gasOk) {
+      setBadge(el.gasBadge, 'live', 'Live');
+    } else {
+      setBadge(el.gasBadge, 'fallback', 'Fallback');
+    }
+
+    // Native price badge
+    if (marketOk && liveData.nativePriceUsd[net.coingeckoId] != null) {
+      setBadge(el.nativeBadge, 'live', 'Live');
+    } else {
+      setBadge(el.nativeBadge, 'fallback', 'Fallback');
+    }
+
+    // BREV price badge + auto-fill field (unless the user has manually overridden it)
+    if (liveData.brevPriceUsd != null) {
+      setBadge(el.brevBadge, 'live', 'Live');
+      el.brevLiveValue.textContent = '$' + liveData.brevPriceUsd.toFixed(4);
+      if (!liveData.brevIsManual) {
+        settingBrevProgrammatically = true;
+        el.brevPrice.value = liveData.brevPriceUsd.toFixed(4);
+        settingBrevProgrammatically = false;
+      }
+    } else {
+      setBadge(el.brevBadge, 'fallback', 'Fallback');
+      el.brevLiveValue.textContent = '$' + parseFloat(el.brevPrice.value || 0).toFixed(4);
+    }
+
+    el.lastSynced.textContent = new Date().toLocaleTimeString();
+    el.refreshBtn.classList.remove('syncing');
+    el.refreshBtnLabel.textContent = 'Sync Live Data';
+
+    calculate();
+  }
+
+  el.refreshBtn.addEventListener('click', syncLiveData);
+
+  // Re-sync gas price whenever the network changes (native/BREV prices don't
+  // depend on network choice so we only need to refetch gas there).
+  el.network.addEventListener('change', async () => {
+    calculate(); // instant fallback-based update first, no flash of stale numbers
+    const netKey = el.network.value;
+    setBadge(el.gasBadge, 'loading', '…');
+    const ok = await fetchGasPrice(netKey);
+    setBadge(el.gasBadge, ok ? 'live' : 'fallback', ok ? 'Live' : 'Fallback');
+    calculate();
+  });
+
+  // If the user manually edits the BREV price, stop auto-overwriting it on future syncs.
+  el.brevPrice.addEventListener('input', () => {
+    if (!settingBrevProgrammatically) liveData.brevIsManual = true;
+  });
+
+  // Bind live updates
+  [el.storageSlots, el.receipts, el.complexity, el.network, el.brevPrice].forEach(input => {
+    input.addEventListener('input', calculate);
+    input.addEventListener('change', calculate);
+  });
+
+  calculate();
+  syncLiveData(); // kick off an initial live sync on page load
+})();
+</script>
+</body>
+</html>
